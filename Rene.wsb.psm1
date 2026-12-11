@@ -163,10 +163,10 @@ function start-wsb {
    write-host "Starting Windows Sandbox..." -foregroundColor Cyan
    invoke-item -literalPath $tempWsbPath
 
-   start-sleep -seconds 4
 
    if (! $keepWsb ) {
     # Remove wsb file
+      start-sleep -seconds 4
       write-host "Deleting temporary .wsb file..." -foregroundColor Yellow
       remove-item -path $tempWsbPath -force -errorAction stop
       write-host "Temporary .wsb file deleted successfully." -foregroundColor green
