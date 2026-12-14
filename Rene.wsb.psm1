@@ -24,6 +24,7 @@ function start-wsb {
        [switch] $withNotepad,                 # if enabled, logonCommand has no effect
        [switch] $disableSmartAppControl,
        [switch] $unrestrictedExecutionPolicy,
+       [switch] $overrideDns,
        [string] $logonCommand                 = $null,
        [string] $visiblePsCommand             = $null,
        [string] $psScript                     = $null,
@@ -85,6 +86,11 @@ function start-wsb {
 
    if ($unrestrictedExecutionPolicy) { # {{{
       $logonCommands += 'set-executionPolicy unrestricted'
+   } # }}}
+
+   if ($overrideDns) { # {{{
+      $logonCommands += 'ipconfig /flushdns'
+      $logonCommands += 'netsh interface ip set dnsservers "Ethernet" static 1.1.1.1'
    } # }}}
 
    if ($withNotepad) { # {{{
