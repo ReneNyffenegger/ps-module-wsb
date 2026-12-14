@@ -1,9 +1,12 @@
+# vim: foldmethod=marker foldmarker={{{,}}}
+
 function start-wsb {
  #
  # start-wsb creates a .wsb file in the temp directory whose
  # content is controlled by this function's parameters and
  # then launches the sandbox.
  #
+  [cmdletBinding()]
    param(
        [int   ] $memoryInMB = $null,
 
@@ -19,11 +22,12 @@ function start-wsb {
        [switch] $enablePrinterRedirection,
 
        [switch] $withNotepad,                 # if enabled, logonCommand has no effect
-       [string] $logonCommand     = $null,
-       [string] $visiblePsCommand = $null,
-       [string] $psScript         = $null,
+       [switch] $disableSmartAppControl,
+       [string] $logonCommand                 = $null,
+       [string] $visiblePsCommand             = $null,
+       [string] $psScript                     = $null,
 
-       [array ] $mappedFolders    = @(),
+       [array ] $mappedFolders                = @(),
 
        [switch] $keepWsb
    )
@@ -51,7 +55,7 @@ function start-wsb {
        if ($Value) {
            $newElement = $xml.CreateElement($ElementName)
            $newElement.InnerText = $Value
-           $Parent.AppendChild($newElement) | Out-Null
+           $Parent.AppendChild($newElement) | out-null
        }
    }
 
@@ -68,29 +72,38 @@ function start-wsb {
    if ($enableProtectedClient      ) { add-config $root 'ProtectedClient'      'Enable'  }
    if ($enablePrinterRedirection   ) { add-config $root 'PrinterRedirection'   'Enable'  }
 
-   $cmd  = $logonCommand
+   $logonCommands = @()
 
-   if ($withNotepad) {
+   if ($disableSmartAppControl) { # {{{
+    #
+    # https://github.com/microsoft/Windows-Sandbox/issues/68#issuecomment-2684473932
+    #
+      $logonCommands += 'set-itemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy VerifiedAndReputablePolicyState 0'
+      $logonCommands += '$null = ciTool.exe -r --json'
+   } # }}}
+
+   if ($withNotepad) { # {{{
    #
    # -withNotepad maps the host System32 folder into the
    # sandbox and copies the host's notepad.exe to the sandbox's
    # System32 directory.
    #
-     $mappedFolders = @($mappedFolders) + @(
-        @{
-           hostFolder    = 'C:\Windows\System32'
-           sandboxFolder = 'C:\host\Windows\System32'
-           readOnly      = $true
-        }
-     )
+      $mappedFolders = @($mappedFolders) + @(
+         @{
+            hostFolder    = 'C:\Windows\System32'
+            sandboxFolder = 'C:\host\Windows\System32'
+            readOnly      = $true
+         }
+      )
 
-     $psCmd = 'copy-item C:\host\Windows\System32\notepad.exe C:\Windows\System32\notepad.exe'
+     $logonCommands += 'copy-item C:\host\Windows\System32\notepad.exe C:\Windows\System32\notepad.exe'
 
-     $encodedCopyScript = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($psCmd))
-     $cmd               = "powershell.exe -noLogo -executionPolicy unrestricted -encodedCommand $encodedCopyScript"
+#    $encodedCopyScript = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($psCmd))
+#    $cmd               = "powershell.exe -noLogo -executionPolicy unrestricted -encodedCommand $encodedCopyScript"
 
-   }
-   elseif ($psScript) {
+   } # }}}
+
+   if ($psScript) { # {{{
     #
     # Somewhat convoluted addition of the new folder because
     # mappedfolder is declared with [array] which makes it
@@ -108,51 +121,70 @@ function start-wsb {
     # executionPolicy is set to prevent
     #    File C:\scriptDir\...ps1 cannot be loaded because running scripts is disabled on this system.
     #
-      $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -file c:/scriptDir/$(split-path $psScript_ -leaf)`""
-   }
-   elseif ($visiblePsCommand) {
-      $cmd = $visiblePsCommand -replace '"', '\"'
+    # $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -file c:/scriptDir/$(split-path $psScript_ -leaf)`""
+      $logonCommands += "c:/scriptDir/$(split-path $psScript_ -leaf)"
+   } # }}}
+   elseif ($visiblePsCommand) { # {{{
+   #  $cmd = $visiblePsCommand -replace '"', '\"'
 
     #
     # If cmd is a cmdlet (such as get-date), the -executionPolicy parameter is not needed.
     # It is needed however, if cmd is the path of a script.
     #
-      $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -command $cmd`""
-   }
+    # $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -command $cmd`""
+      $logonCommands += $visiblePsCommand
+   } # }}}
 
- # MappedFolders
-   if ($mappedFolders.count -gt 0) {
-       $mappedFoldersElem = $xml.CreateElement('MappedFolders')
+   if ($mappedFolders.count -gt 0) { # {{{
+    # MappedFolders
+      $mappedFoldersElem = $xml.CreateElement('MappedFolders')
 
-       foreach ($folder in $mappedFolders) {
-           $mf = $xml.CreateElement('MappedFolder')
+      foreach ($folder in $mappedFolders) {
+         $mf = $xml.CreateElement('MappedFolder')
 
-           add-config $mf 'HostFolder' $folder.HostFolder
+         add-config $mf 'HostFolder' $folder.HostFolder
 
-           if ($folder.SandboxFolder) {
-               add-config $mf 'SandboxFolder' $folder.SandboxFolder
-           }
+         if ($folder.SandboxFolder) {
+             add-config $mf 'SandboxFolder' $folder.SandboxFolder
+         }
 
-           $readOnlyVal = if ($folder.ReadOnly) { 'true' } else { 'false' }
-           add-config $mf 'ReadOnly' $readOnlyVal
+         $readOnlyVal = if ($folder.ReadOnly) { 'true' } else { 'false' }
+         add-config $mf 'ReadOnly' $readOnlyVal
 
-           $mappedFoldersElem.AppendChild($mf) | Out-Null
-       }
-       $root.AppendChild($mappedFoldersElem) | Out-Null
-   }
+         $mappedFoldersElem.AppendChild($mf) | Out-Null
+      }
+      $root.AppendChild($mappedFoldersElem) | Out-Null
+   } # }}}
 
+   if ($logonCommands) { # {{{
 
- # LogonCommand
-   if ($cmd) {
-       $logonElem = $xml.CreateElement('LogonCommand')
-       $cmdElem   = $xml.CreateElement('Command')
-       $cmdElem.InnerText = $cmd
+    # $logonCommands overwrites $logonCommand!
 
-       $null = $logonElem.AppendChild($cmdElem)
-       $null = $root.AppendChild($logonElem)
-   }
+      $logonCommands_ = $logonCommands -join ';'
+      write-verbose "logonCommands_ = $logonCommands_"
+      $encodedCommands = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($logonCommands_))
+
+      $logonCommand = "powershell -c start-process powershell -argumentList '-noLogo', '-noExit', '-executionPolicy', 'unrestricted', '-encodedCommand','$encodedCommands'"
+
+   } # }}}
+
+   if ($logonCommand) { # {{{
+
+      write-verbose "logonCommand = $logonCommand"
+
+      $logonElem = $xml.CreateElement('LogonCommand')
+      $cmdElem   = $xml.CreateElement('Command')
+      $cmdElem.InnerText = $logonCommand
+
+      $null = $logonElem.AppendChild($cmdElem)
+      $null = $root.AppendChild($logonElem)
+
+   } # }}}
 
    $wsbContent = $xml.OuterXml
+
+ # Show the generated mappings and logon command when verbose output is enabled.
+   write-verbose "Windows Sandbox configuration: $wsbContent"
 
  # Create temporary .wsb file and launch sandbox
    $tempWsbPath = join-path $env:temp "sandbox_$(get-date -format 'yyyyMMdd_HHmmss').wsb"
@@ -163,12 +195,11 @@ function start-wsb {
    write-host "Starting Windows Sandbox..." -foregroundColor Cyan
    invoke-item -literalPath $tempWsbPath
 
-
-   if (! $keepWsb ) {
+   if (! $keepWsb ) { # {{{
     # Remove wsb file
       start-sleep -seconds 4
       write-host "Deleting temporary .wsb file..." -foregroundColor Yellow
       remove-item -path $tempWsbPath -force -errorAction stop
       write-host "Temporary .wsb file deleted successfully." -foregroundColor green
-   }
+   } # }}}
 }

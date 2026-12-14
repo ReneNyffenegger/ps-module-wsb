@@ -1,6 +1,6 @@
 @{
    rootModule         = 'Rene.wsb.psm1'
-   moduleVersion      = '2026.09.27'
+   moduleVersion      = '2026.12.14'
 
    author             = 'René Nyffenegger'
    description        = 'A PowerShell module for Windows Sandbox'
