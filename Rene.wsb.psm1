@@ -23,6 +23,7 @@ function start-wsb {
 
        [switch] $withNotepad,                 # if enabled, logonCommand has no effect
        [switch] $disableSmartAppControl,
+       [switch] $unrestrictedExecutionPolicy,
        [string] $logonCommand                 = $null,
        [string] $visiblePsCommand             = $null,
        [string] $psScript                     = $null,
@@ -65,7 +66,7 @@ function start-wsb {
    if ($psBoundParameters.ContainsKey('memoryInMB')) { add-config $root 'MemoryInMB' $memoryInMB }
 
    if ($disableVGpu                ) { add-config $root 'VGpu'                 'Disable' }
-   if ($disableNetworking          ) { add-config $root 'Networking'           'Disable' }
+   if ($disableNetworking          ) { add-config $root 'Netorking'            'Disable' }
    if ($disableAudioInput          ) { add-config $root 'AudioInput'           'Disable' }
    if ($disableClipboardRedirection) { add-config $root 'ClipboardRedirection' 'Disable' }
    if ($enableVideoInput           ) { add-config $root 'VideoInput'           'Enable'  }
@@ -80,6 +81,10 @@ function start-wsb {
     #
       $logonCommands += 'set-itemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy VerifiedAndReputablePolicyState 0'
       $logonCommands += '$null = ciTool.exe -r --json'
+   } # }}}
+
+   if ($unrestrictedExecutionPolicy) { # {{{
+      $logonCommands += 'set-executionPolicy unrestricted'
    } # }}}
 
    if ($withNotepad) { # {{{
