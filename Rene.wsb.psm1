@@ -208,3 +208,8 @@ function start-wsb {
       write-host "Temporary .wsb file deleted successfully." -foregroundColor green
    } # }}}
 }
+
+function stop-wsb { # {{{
+   $wsbId = wsb list
+   wsb stop --id $wsbId
+} # }}}
