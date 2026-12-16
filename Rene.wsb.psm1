@@ -109,9 +109,6 @@ function start-wsb {
 
      $logonCommands += 'copy-item C:\host\Windows\System32\notepad.exe C:\Windows\System32\notepad.exe'
 
-#    $encodedCopyScript = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($psCmd))
-#    $cmd               = "powershell.exe -noLogo -executionPolicy unrestricted -encodedCommand $encodedCopyScript"
-
    } # }}}
 
    if ($psScript) { # {{{
@@ -132,17 +129,14 @@ function start-wsb {
     # executionPolicy is set to prevent
     #    File C:\scriptDir\...ps1 cannot be loaded because running scripts is disabled on this system.
     #
-    # $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -file c:/scriptDir/$(split-path $psScript_ -leaf)`""
       $logonCommands += "c:/scriptDir/$(split-path $psScript_ -leaf)"
    } # }}}
    elseif ($visiblePsCommand) { # {{{
-   #  $cmd = $visiblePsCommand -replace '"', '\"'
 
     #
     # If cmd is a cmdlet (such as get-date), the -executionPolicy parameter is not needed.
     # It is needed however, if cmd is the path of a script.
     #
-    # $cmd = "cmd /c `"start powershell.exe -noLogo -noExit -executionPolicy unrestricted -command $cmd`""
       $logonCommands += $visiblePsCommand
    } # }}}
 
